@@ -6,7 +6,80 @@ In the heart of the CI pipeline is the Github Workflow. On every push or pull re
 
 # How to Github Workflow
 
-1. Which event can trigger the workflow
+1. Instructions
+
+   * create a code repository ```e-arts```
+   * create 2 configuration repositories ```e-arts-prod``` and ```e-arts-staging```
+
+2. Setup of code repository ```e-arts```
+
+* create file ```main.py```
+
+```python
+from flask import Flask
+
+app = Flask(__name__)
+
+
+@app.route("/")
+def index():
+    return "Hello Release! Updated by Jakob."
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=3000)
+```
+
+* create ```requirement.txt```
+
+```txt
+click==8.1.3
+Flask==2.2.2
+importlib-metadata==6.0.0
+itsdangerous==2.1.2
+Jinja2==3.1.2
+MarkupSafe==2.1.1
+Werkzeug==2.2.2
+zipp==3.11.0
+```
+
+* create dummy testing file under ```test/test.py```
+
+```python
+def plus(x: int, y: int) -> int:
+    return x + y
+
+def test_plus():
+    assert plus(2, 1) == 3
+```
+
+* create Dockerfile
+
+```Dockerfile
+FROM python:3.8-alpine
+
+COPY ./requirements.txt /app/requirements.txt
+
+WORKDIR /app
+
+RUN pip install -r requirements.txt
+
+COPY main.py /app
+
+ENTRYPOINT [ "python" ]
+
+CMD ["main.py" ]
+```
+
+3. Setup of configuration repositories ```e-arts-prod``` and ```e-arts-staging```
+
+4. Testing and triggering the Github pipeline
+
+
+
+
+
+
+1. Instruction
 
 ```yaml
 on:
