@@ -6,14 +6,14 @@ In the heart of the CI pipeline is the Github Workflow. On every push or pull re
 
 # How to Github Workflow
 
-1. Instructions
+1. Create repositories
 
    * create a code repository ```e-arts```
    * create 2 configuration repositories ```e-arts-prod``` and ```e-arts-staging```
 
 2. Setup of code repository ```e-arts```
 
-* create file ```main.py```
+* Create file ```main.py```
 
 ```python
 from flask import Flask
@@ -29,7 +29,7 @@ if __name__ == "__main__":
     app.run(host="0.0.0.0", port=3000)
 ```
 
-* create ```requirement.txt```
+* Create ```requirement.txt```
 
 ```txt
 click==8.1.3
@@ -42,7 +42,7 @@ Werkzeug==2.2.2
 zipp==3.11.0
 ```
 
-* create dummy testing file under ```test/test.py```
+* Create dummy testing file under ```test/test.py```
 
 ```python
 def plus(x: int, y: int) -> int:
@@ -52,7 +52,7 @@ def test_plus():
     assert plus(2, 1) == 3
 ```
 
-* create Dockerfile
+* Create Dockerfile
 
 ```Dockerfile
 FROM python:3.8-alpine
@@ -70,174 +70,32 @@ ENTRYPOINT [ "python" ]
 CMD ["main.py" ]
 ```
 
-3. Setup of configuration repositories ```e-arts-prod``` and ```e-arts-staging```
+* Create secrets
+   * DOCKERHUB_USERNAME (```Dockerhub username ```)
+   * DOCKERHUB_TOKEN (```Dockerhub password```)
+   * PAT (```Personal access token```, how to can be read under [Create personal access token](https://docs.github.com/de/authentication/keeping-your-account-and-data-secure/creating-a-personal-access-token))
 
-4. Testing and triggering the Github pipeline
+* Create Github workflow
 
+<details>
+  <summary>Toggle full workflow.yaml</summary>
 
-
-
-
-
-1. Instruction
-
+ 
 ```yaml
-on:
-  # Triggers the workflow (linting and testing) on push or pull request events for all branches
-  push:
-    branches:
-        - "**"
-  pull_request:
-    branches:  
-        - "**"
-  release:
-    types: [published]
-```
-
-
-2. Linting job
-
-```yaml
-lint_code:
-    name: Code linting
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v3
-        
-      - name: Set up Python
-        uses: actions/setup-python@v4
-        with:
-          python-version: 3.8
-      
-      - name: Install requirement txt
-        run: pip install -r requirements.txt
-          
-      - name: Install Linting frameworks
-        run: pip install black flake8
-
-      # execute Flake8 on the root folder
-      - name: Run flake8
-        run: flake8 .
-
-      # execute Black on the root folder  
-      - name: Run black
-        run: black .
-```
-
-2. Test job
-
-```yaml
-test_code:
-    name: Code testing
-    runs-on: ubuntu-latest
-    
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v3
-        
-      - name: Set up Python
-        uses: actions/setup-python@v4
-        with:
-          python-version: 3.8
-      
-      - name: Install requirement txt
-        run: pip install -r requirements.txt
-  
-      - name: Install Testing frameworks
-        run: pip install pytest
-        
-      - name: Run Tests
-        run: pytest test/test.py
-```
-
-3. Buikld and push job
-
-```yaml
-build_and_push:
-    name: Containerize and Release
-    runs-on: ubuntu-latest
-    needs: [lint_code, test_code]
-    #if: startsWith(github.event.ref, 'refs/tags/v')
-    if: (github.event_name == 'release') && (github.repository == 'main')
-    
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v3
-        
-      - name: Docker meta
-        id: meta
-        uses: docker/metadata-action@v4
-        with:
-          images: daniellettner/e-arts
-      
-      # Login to DockerHub account
-      - name: Login to DockerHub
-        uses: docker/login-action@v1 
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-      
-      # Build a Docker image based on provided Dockerfile
-      - name: Build and push
-        uses: docker/build-push-action@v2
-        with:
-          context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          
-      - name: get release tag
-        id: vars
-        run: echo "tag=${GITHUB_REF#refs/*/}" >> $GITHUB_OUTPUT
-        
-      - name: Repository Dispatch - Staging
-        # always update the staging environment
-        uses: peter-evans/repository-dispatch@v1
-        with:
-          token: ${{ secrets.PAT }}
-          repository: e-arts/e-arts-config-staging
-          event-type: new-image
-          client-payload: '{"image": "daniellettner/e-arts:${{ steps.vars.outputs.tag }}"}'
-      
-      - name: Repository Dispatch - Production
-        if: github.event.release.prerelease == false
-        uses: peter-evans/repository-dispatch@v1
-        with:
-          token: ${{ secrets.PAT }}
-          repository: e-arts/e-arts-config-prod
-          event-type: new-image
-          client-payload: '{"image": "[user]/e-arts:${{ steps.vars.outputs.tag }}"}'
-```
-
-4. Full github workflow
-
-```yaml
-# This is a basic workflow to help you get started with Actions
-
 name: CI
-
-# Controls when the workflow will run
 on:
-  # Triggers the workflow (linting and testing) on push or pull request events for all branches
   push:
     branches:
         - "**"
- #   tags:
- #     - v*
   pull_request:
     branches:  
         - "**"
   release:
     types: [published]
-
-
-  # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
-# A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:
+
   lint_code:
     name: Code linting
     runs-on: ubuntu-latest
@@ -263,17 +121,9 @@ jobs:
       - name: Run black
         run: black .
       
-      #- name: Run linters
-      #  uses: wearerequired/lint-action@v2
-      #  with:
-      #    black: true
-      #    flake8: true
-      #    continue_on_error: false
-      
   test_code:
     name: Code testing
     runs-on: ubuntu-latest
-    
     steps:
       - name: Checkout repository
         uses: actions/checkout@v3
@@ -293,12 +143,10 @@ jobs:
         run: pytest test/test.py
     
   build_and_push:
+    if: github.event_name == 'release'
     name: Containerize and Release
     runs-on: ubuntu-latest
     needs: [lint_code, test_code]
-    #if: startsWith(github.event.ref, 'refs/tags/v')
-    if: (github.event_name == 'release') && (github.repository == 'main')
-    
     steps:
       - name: Checkout repository
         uses: actions/checkout@v3
@@ -309,14 +157,12 @@ jobs:
         with:
           images: daniellettner/e-arts
       
-      # Login to DockerHub account
       - name: Login to DockerHub
         uses: docker/login-action@v1 
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       
-      # Build a Docker image based on provided Dockerfile
       - name: Build and push
         uses: docker/build-push-action@v2
         with:
@@ -347,6 +193,198 @@ jobs:
           event-type: new-image
           client-payload: '{"image": "daniellettner/e-arts:${{ steps.vars.outputs.tag }}"}'
 ```
+
+
+
+</details>
+
+<details>
+  <summary>Toggle explanation of workflow.yaml</summary>
+
+
+</details>
+
+```yaml
+name: CI
+on:
+  push:
+    branches:
+        - "**"
+  pull_request:
+    branches:  
+        - "**"
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+
+  lint_code:
+    name: Code linting
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+        
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: 3.8
+      
+      - name: Install requirement txt
+        run: pip install -r requirements.txt
+          
+      - name: Install Linting frameworks
+        run: pip install black flake8
+      
+      - name: Run flake8
+        run: flake8 .
+        
+      - name: Run black
+        run: black .
+      
+  test_code:
+    name: Code testing
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+        
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: 3.8
+      
+      - name: Install requirement txt
+        run: pip install -r requirements.txt
+  
+      - name: Install Testing frameworks
+        run: pip install pytest
+        
+      - name: Run Tests
+        run: pytest test/test.py
+    
+  build_and_push:
+    if: github.event_name == 'release'
+    name: Containerize and Release
+    runs-on: ubuntu-latest
+    needs: [lint_code, test_code]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+        
+      - name: Docker meta
+        id: meta
+        uses: docker/metadata-action@v4
+        with:
+          images: daniellettner/e-arts
+      
+      - name: Login to DockerHub
+        uses: docker/login-action@v1 
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      
+      - name: Build and push
+        uses: docker/build-push-action@v2
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          
+      - name: get release tag
+        id: vars
+        run: echo "tag=${GITHUB_REF#refs/*/}" >> $GITHUB_OUTPUT
+        
+      - name: Repository Dispatch - Staging
+        # always update the staging environment
+        uses: peter-evans/repository-dispatch@v1
+        with:
+          token: ${{ secrets.PAT }}
+          repository: e-arts/e-arts-config-staging
+          event-type: new-image
+          client-payload: '{"image": "daniellettner/e-arts:${{ steps.vars.outputs.tag }}"}'
+      
+      - name: Repository Dispatch - Production
+        if: github.event.release.prerelease == false
+        uses: peter-evans/repository-dispatch@v1
+        with:
+          token: ${{ secrets.PAT }}
+          repository: e-arts/e-arts-config-prod
+          event-type: new-image
+          client-payload: '{"image": "daniellettner/e-arts:${{ steps.vars.outputs.tag }}"}'
+```
+Lets take a step back and look at the workflow in detail
+
+  
+>    * workflow triggers
+
+```yaml
+on:
+  push:
+    branches:
+        - "**"
+  pull_request:
+    branches:  
+        - "**"
+  release:
+    types: [published]
+  workflow_dispatch:
+``` 
+
+>    * linting job
+```yaml
+lint_code:
+    name: Code linting
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+        
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: 3.8
+      
+      - name: Install requirement txt
+        run: pip install -r requirements.txt
+          
+      - name: Install Linting frameworks
+        run: pip install black flake8
+      
+      - name: Run flake8
+        run: flake8 .
+        
+      - name: Run black
+        run: black .
+```
+
+>    * testing job
+
+<details>
+  <summary>Click me</summary>
+  
+  ### Heading
+  1. Foo
+  2. Bar
+     * Baz
+     * Qux
+
+  ### Some Code
+  ```js
+  function logSomething(something) {
+    console.log('Something', something);
+  }
+  ```
+</details>
+
+3. Setup of configuration repositories ```e-arts-prod``` and ```e-arts-staging```
+
+4. Testing and triggering the Github pipeline
+
 
 
 
