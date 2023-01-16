@@ -449,8 +449,35 @@ Defines the service to be deployed. It references the resource defined in ```dep
 ## 4. Testing and triggering the Github pipeline
 
 
+<img width="1437" alt="image" src="https://user-images.githubusercontent.com/48688085/212766402-e14ae0bb-6291-4d06-8a35-425cb4ba4257.png">
 
+As defined the ```push``` event should only trigger the ```linting job``` and the ```testing job```, both of which run in parallel. The ```build and push``` job is skipped.
 
+<img width="1437" alt="image" src="https://user-images.githubusercontent.com/48688085/212766702-4fd5ccb0-888a-491f-9172-60a46bc72b4b.png">
+
+Triggering the pipeline via a release event also triggers the ```build and push``` job. This includes pushing the container to docker hub and creating the repository dispatch, which results in updating the config repositories and specifically the ```deployment.yaml```
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: e-arts-app
+spec:
+  selector:
+    matchLabels:
+      app: e-arts-app
+  replicas: 3
+  template:
+    metadata:
+      labels:
+        app: e-arts-app
+    spec:
+      containers:
+        - name: e-arts-app
+          image: "daniellettner/e-arts:v20.0.1"
+          ports:
+            - containerPort: 3000
+```
  
-
+<img width="725" alt="image" src="https://user-images.githubusercontent.com/48688085/212767228-98d59836-3305-4504-ace6-24a25e065a68.png">
 
