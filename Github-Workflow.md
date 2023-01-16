@@ -6,14 +6,14 @@ In the heart of the CI pipeline is the Github Workflow. On every push or pull re
 
 # How to Github Workflow
 
-1. Create repositories
+## 1. Create repositories
 
    * create a code repository ```e-arts```
    * create 2 configuration repositories ```e-arts-prod``` and ```e-arts-staging```
 
-2. Setup of code repository ```e-arts```
+## 2. Setup of code repository ```e-arts```
 
-* Create file ```main.py```
+### Create file ```main.py```
 
 ```python
 from flask import Flask
@@ -29,7 +29,7 @@ if __name__ == "__main__":
     app.run(host="0.0.0.0", port=3000)
 ```
 
-* Create ```requirement.txt```
+### Create ```requirement.txt```
 
 ```txt
 click==8.1.3
@@ -42,7 +42,7 @@ Werkzeug==2.2.2
 zipp==3.11.0
 ```
 
-* Create dummy testing file under ```test/test.py```
+### Create dummy testing file under ```test/test.py```
 
 ```python
 def plus(x: int, y: int) -> int:
@@ -52,7 +52,7 @@ def test_plus():
     assert plus(2, 1) == 3
 ```
 
-* Create Dockerfile
+### Create Dockerfile
 
 ```Dockerfile
 FROM python:3.8-alpine
@@ -70,17 +70,18 @@ ENTRYPOINT [ "python" ]
 CMD ["main.py" ]
 ```
 
-* Create secrets
+### Create secrets
+Secrets can be created under Settings --> Security --> Actions --> New repository secret. The following secrets need to be added for the workflow to work as intended.
+
    * DOCKERHUB_USERNAME (```Dockerhub username ```)
    * DOCKERHUB_TOKEN (```Dockerhub password```)
    * PAT (```Personal access token```, how to can be read under [Create personal access token](https://docs.github.com/de/authentication/keeping-your-account-and-data-secure/creating-a-personal-access-token))
 
-* Create Github workflow
+### Create Github workflow
 
 <details>
   <summary>Toggle full workflow.yaml</summary>
 
- 
 ```yaml
 name: CI
 on:
@@ -201,11 +202,9 @@ jobs:
 <details>
   <summary>Toggle explanation of workflow.yaml</summary>
 
-
-</details>
+### workflow triggers
 
 ```yaml
-name: CI
 on:
   push:
     branches:
@@ -216,10 +215,13 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+```
+The workflow should be triggerable via ```push``` or ```pull request``` from any branch. This will be the backbone of the CI pipeline. Furthermore the workflow also listens to the ```github release event```.
 
-jobs:
+### lint code job
 
-  lint_code:
+```yaml
+ lint_code:
     name: Code linting
     runs-on: ubuntu-latest
 
@@ -243,10 +245,22 @@ jobs:
         
       - name: Run black
         run: black .
-      
-  test_code:
+```
+
+The lint code job is responsible for linting the project and identifying code smells and breaks of conventions. _Black_ and _Flake8_ are used as packages for execution of the linting. 
+Detailed explanation:
+1. The process is running on ubuntu-latest
+2. The process checks out the current repository
+3. The process installed the dependencies (Python, packages listed in requirement.txt and the linting packages _Black_ and _Flake8_)
+4. The process executes flake8 and black on the root folder
+
+### test code job
+
+```yaml
+test_code:
     name: Code testing
     runs-on: ubuntu-latest
+    
     steps:
       - name: Checkout repository
         uses: actions/checkout@v3
@@ -264,12 +278,24 @@ jobs:
         
       - name: Run Tests
         run: pytest test/test.py
-    
-  build_and_push:
-    if: github.event_name == 'release'
+```
+The test code job is responsible for executing the unit tests of the project. _pytest_ is used as packages for execution of the tests. 
+Detailed explanation:
+1. The process is running on ubuntu-latest
+2. The process checks out the current repository
+3. The process installed the dependencies (Python, packages listed in requirement.txt and the pytest package)
+4. The process executes pytest on the root folder
+
+
+### build and push image job
+
+```yaml
+ build_and_push:
     name: Containerize and Release
     runs-on: ubuntu-latest
     needs: [lint_code, test_code]
+    if: github.event_name == 'release'
+    
     steps:
       - name: Checkout repository
         uses: actions/checkout@v3
@@ -280,12 +306,14 @@ jobs:
         with:
           images: daniellettner/e-arts
       
+      # Login to DockerHub account
       - name: Login to DockerHub
         uses: docker/login-action@v1 
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       
+      # Build a Docker image based on provided Dockerfile
       - name: Build and push
         uses: docker/build-push-action@v2
         with:
@@ -316,74 +344,98 @@ jobs:
           event-type: new-image
           client-payload: '{"image": "daniellettner/e-arts:${{ steps.vars.outputs.tag }}"}'
 ```
-Lets take a step back and look at the workflow in detail
 
-  
->    * workflow triggers
+The build and push image job is responsible for containerising the code and pushing it into the docker hub registry. Since it is only triggered via a release, it uses the given tag for the release for tagging the newly created image. Which results in more customisable release and tagging behaviour. Furthermore it leverages the github release and pre-release events. Triggering the pipeline via a pre-release only sends a github repository-dispatch event to the ```e-arts-staging``` repository, whereas a trigger from the github release event also sends a repository-dispatch to the pro ```e-arts-prod``` repository.
 
-```yaml
-on:
-  push:
-    branches:
-        - "**"
-  pull_request:
-    branches:  
-        - "**"
-  release:
-    types: [published]
-  workflow_dispatch:
-``` 
 
->    * linting job
-```yaml
-lint_code:
-    name: Code linting
-    runs-on: ubuntu-latest
+Detailed explanation:
+1. The process is running on ubuntu-latest
+2. The process runs only after the successful completion of the ```lint_code``` and ```test_code``` job
+3. The process runs only if the triggering event is a release event. This prevents the job to be executed from a normal ```push``` or ```pull_request``` event
+4. The process checks out the current repository
+5. The process uses the ```docker/metadata-action@v4``` action to extract the tags from the release. This will create the name for the newly created image including the image name and the tag for versioning. 
+6. The process uses ```docker/login-action@v1``` to login into the docker hub account. It uses the secret which were created above.
+7. The process builds and pushes the image onto docker hub
+8. The process uses the github action ```peter-evans/repository-dispatch@v1``` to execute the repository dispatch to the ```e-arts-staging``` and ```e-arts-prod repository```
 
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v3
-        
-      - name: Set up Python
-        uses: actions/setup-python@v4
-        with:
-          python-version: 3.8
-      
-      - name: Install requirement txt
-        run: pip install -r requirements.txt
-          
-      - name: Install Linting frameworks
-        run: pip install black flake8
-      
-      - name: Run flake8
-        run: flake8 .
-        
-      - name: Run black
-        run: black .
-```
-
->    * testing job
-
-<details>
-  <summary>Click me</summary>
-  
-  ### Heading
-  1. Foo
-  2. Bar
-     * Baz
-     * Qux
-
-  ### Some Code
-  ```js
-  function logSomething(something) {
-    console.log('Something', something);
-  }
-  ```
 </details>
 
-3. Setup of configuration repositories ```e-arts-prod``` and ```e-arts-staging```
 
-4. Testing and triggering the Github pipeline
+
+
+## 3. Setup of configuration repositories ```e-arts-prod``` and ```e-arts-staging```
+
+Generally speaking ```e-arts-prod``` and ```e-arts-staging``` are setup exactly the same. The only difference between the 2 repositories is the ```repoURL```in the ```application.yaml``` file. 
+
+
+### Create ```application.yaml```
+
+```yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: e-arts-app-argo-application
+  namespace: argocd
+spec:
+  project: default
+
+  source:
+    repoURL: https://github.com/e-arts/e-arts-config-staging.git
+    # repoURL: https://github.com/e-arts/e-arts-config-prod.git
+    targetRevision: HEAD
+    path: dev
+  destination: 
+    server: https://kubernetes.default.svc
+    namespace: e-arts-app
+
+  syncPolicy:
+    syncOptions:
+    - CreateNamespace=true
+
+    automated:
+      selfHeal: true
+      prune: true
+```
+
+### Create ```deployment.yaml``` under ```/dev``` folder
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: e-arts-app
+spec:
+  selector:
+    matchLabels:
+      app: e-arts-app
+  replicas: 3
+  template:
+    metadata:
+      labels:
+        app: e-arts-app
+    spec:
+      containers:
+        - name: e-arts-app
+          image: "daniellettner/e-arts:v20.0.1"
+          ports:
+            - containerPort: 3000
+
+### Create ```service.yaml``` under ```/dev``` folder
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: e-arts-app-service
+spec:
+  selector:
+    app: e-arts-app
+  ports:
+  - port: 3000
+    protocol: TCP
+    targetPort: 3000
+```
+
+## 4. Testing and triggering the Github pipeline
 
 
 
