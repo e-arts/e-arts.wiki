@@ -397,8 +397,13 @@ spec:
       prune: true
 ```
 
-### Create ```deployment.yaml``` under ```/dev``` folder
+* The repoURL defines the observed repository
+* The path defines the folder in the observed repository witch should be synced.
+* Pruning the application means that if Argo CD detects that the resource is no longer defined in Git. It will be automatically deleted in the Kubernetes Cluster.
+* Self heal means that if Argo CD detects that resources differ from the state declared in Git, it will automatically sync the resource and replace it with the state defined in Git. This prevents manual changes to resources and only allows the state of Git.
 
+### Create ```deployment.yaml``` under ```/dev``` folder
+```yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -415,9 +420,13 @@ spec:
     spec:
       containers:
         - name: e-arts-app
-          image: "daniellettner/e-arts:v20.0.1"
+          image: "[user]/e-arts:v0.0.1"
           ports:
             - containerPort: 3000
+```
+
+Defines the Deployment. It references the image of the container to be deployed and states the port which should be opened for the container. Furthermore it states that the deployment should have 3 replicas.
+
 
 ### Create ```service.yaml``` under ```/dev``` folder
 
@@ -434,6 +443,8 @@ spec:
     protocol: TCP
     targetPort: 3000
 ```
+
+Defines the service to be deployed. It references the resource defined in ```deployment.yaml``` via the app-selector. Furthermore it defines the port on witch the application should be available.
 
 ## 4. Testing and triggering the Github pipeline
 
